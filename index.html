@@ -295,6 +295,17 @@ d.onclick=e=>{if(e.target===d){const r=d.getBoundingClientRect();if(e.clientX<r.
 
 const sky=$('#sky'),fire=sky.getContext('2d');
 let shells=[],raf=0;
+function skyBurst(u,v){
+ const x=u*1600,y=v*1280,radius=68+Math.random()*158,hue=Math.floor(Math.random()*360);
+ const dots=Array.from({length:Math.round(50+radius*.56)},(_,i)=>{
+  const a=i*2.39996,r=radius*(.74+Math.random()*.28)*(i%4?1:.52);
+  return [Math.cos(a)*r,Math.sin(a)*r,'hsl('+((hue+(i%4?0:49)+Math.random()*18)%360)+' 100% 73%)',Math.random()]
+ });
+ shells.push({x,y,x0:x,y0:y,t:performance.now()-(reduced?0:500),dots});
+ shells=shells.slice(-16);
+ if(!raf)raf=requestAnimationFrame(paint);
+ try{booms(false,true)}catch{}
+}
 function fireworks(){
  const start=performance.now();
  const colors=['#ffdc78','#ff91b7','#77dfff','#bda4ff','#ffb377'];
@@ -484,7 +495,7 @@ snowman.onclick=()=>{
  taps=0;burst=true;lastBurst=performance.now();erase.hidden=false;snowman.classList.add('gone');snowman.setAttribute('aria-label','重新堆雪人');snowPuff()
 };
 let soundNoise;
-function booms(wishing=false){
+function booms(wishing=false,single=false){
  if(!window.AudioContext)return;
  ac??=new AudioContext();ac.resume();
  if(!soundNoise){
@@ -500,8 +511,8 @@ function booms(wishing=false){
   gain.gain.setValueAtTime(.0001,t);gain.gain.linearRampToValueAtTime(level,t+.008);gain.gain.exponentialRampToValueAtTime(.0001,t+length);
   st.pan.value=pan;src.connect(filter).connect(gain).connect(st).connect(bus);src.start(t);src.stop(t+length)
  }
- (wishing?[735,890]:reduced?[515,1120]:[430,920,169,1360,700,1090,470]).forEach((x,i)=>{
-  const t=now+(wishing?i*.18:reduced?i*.09:.5+i*.26),pan=(x-800)/1200;
+ (single?[800]:wishing?[735,890]:reduced?[515,1120]:[430,920,169,1360,700,1090,470]).forEach((x,i)=>{
+  const t=now+(single?0:wishing?i*.18:reduced?i*.09:.5+i*.26),pan=(x-800)/1200;
   noise(t,.16,4700,.22,pan);noise(t,1.32,430,.9,pan);
   const sub=ac.createOscillator(),vol=ac.createGain();
   sub.frequency.setValueAtTime(128,t);sub.frequency.exponentialRampToValueAtTime(40,t+.36);
@@ -574,6 +585,7 @@ function unpack(buf){
   geo.setAttribute('position',new T.BufferAttribute(xyz,3));geo.setAttribute('normal',new T.BufferAttribute(norm,3,true));geo.setAttribute('paint',new T.BufferAttribute(rgba,4,true));
   const mesh=new T.Mesh(geo,shader);objects[name]=mesh;mesh.name=name;world.add(mesh)
  }
+ objects.snow.scale.setScalar(1.5);objects.snow.position.set(8.45-7.48*1.5,-4.45+3.86*1.5,-.08);
  objects.door.position.set(6.34,2.27,0);objects.child.scale.setScalar(meta.motion[1]);objects.child.visible=false;
 }
 function ground(){
@@ -597,7 +609,7 @@ function ground(){
  void main(){
  float r=length(xy);vec3 color=texture2D(field,.5+xy/48.).rgb;
  color+=.013*sin(xy.x*.84+sin(xy.y*2.2))+.012*cos(xy.y*3.+xy.x*.67);
- color*=1.-.54*shade((xy-person.xy)*vec2(1.95,3.))-.62*snowball*shade((xy-vec2(7.48,-3.86))*vec2(.84,1.26));
+ color*=1.-.54*shade((xy-person.xy)*vec2(1.95,3.))-.62*snowball*shade((xy-vec2(8.45,-4.45))*vec2(.56,.84));
  color=mix(color,vec3(.16,.25,.54),smoothstep(10.,21.,r));
  gl_FragColor=vec4(color,1.-smoothstep(17.,23.,r));}`});
  const mesh=new T.Mesh(new T.PlaneGeometry(48,48),mat);mesh.renderOrder=-2;world.add(mesh);
@@ -638,7 +650,7 @@ function positionCamera(){
  place(house,point(4.4,2.24,1.77));place(kid,view.kid);place($('#open'),point(-4,-2.02,3.93));
  balloonAt.forEach((v,i)=>place(interact['ball'+i],point(...v)));
  giftAt.forEach((v,i)=>place(giftBtns[i],point(...v)));
- const sp=point(7.48,-3.86,1.18);place(snowman,sp);place(say,[clamp(sp[0]-60,290,1630),Math.max(-315,sp[1]-134*zoom)]);
+ const sp=point(8.45,-4.45,1.69);place(snowman,sp);place(say,[clamp(sp[0]-60,290,1630),Math.max(-315,sp[1]-190*zoom)]);
 }
 function place(el,[x,y]){el.style.left=x/19.2+'%';el.style.top=y/10.8+'%'}
 function resizeWorld(){
@@ -944,7 +956,7 @@ function animate(t){
  requestAnimationFrame(animate)
 }
 const pointers=new Map();
-let moved=false,startX=0,startY=0,blocked=0,lastTap=-1000;
+let moved=false,startX=0,startY=0,blocked=0,lastTap=-1000,tapX=0,tapY=0;
 function limit(){
  elev=clamp(elev,.075,1.37);zoom=clamp(zoom,.6,3.4);
  const max=10.45*Math.max(0,1-1/zoom);
@@ -1001,11 +1013,18 @@ function pick(e){
  const r=stage.getBoundingClientRect(),u=(e.clientX-r.x)/r.width,v=(e.clientY-r.y)/r.height;
  const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(u*2-1,1-v*2),camera);
  if(burst){
-  const q=V(7.48,-3.86,1).project(camera);
+  const q=V(8.45,-4.45,1.69).project(camera);
   if(Math.hypot(u-(q.x+1)*.5,v-(1-q.y)*.5)<.067*zoom)return snowman
  }
  world.updateMatrixWorld();
  const hits=ray.intersectObjects(Object.values(objects).filter(o=>o.visible),false);
+ const front=hits[0]?.object.name;
+ if(front==='snow')return snowman;
+ if(!burst){
+  const center=V(8.45,-4.45,1.69),depth=-center.clone().applyMatrix4(camera.matrixWorldInverse).z;
+  const q=center.project(camera),dx=(u-(q.x+1)/2)*20.9/zoom,dy=(v-(1-q.y)/2)*16.72/zoom;
+  if((dx/1.12)**2+(dy/1.66)**2<1&&(!hits.length||hits[0].distance>depth-.67))return snowman
+ }
  let nearby=null,best=Infinity;
  const aim=(p,k,radius)=>{
   const depth=p.clone().applyMatrix4(camera.matrixWorldInverse).z;
@@ -1024,12 +1043,15 @@ function pick(e){
   if(n==='tree'&&hits.some(h=>h.object.name==='open'&&h.distance-hits[0].distance<.35))return $('#open');
   return interact[n]
  }
+ const groundHit=ray.ray.intersectPlane(new T.Plane(V(0,0,1),0),V());
+ if(!groundHit||groundHit.length()>20)return {click:()=>skyBurst(u,v)}
 }
 stage.addEventListener('click',e=>{
  if(locked(e)||e.target.closest('button'))return;
  const t=performance.now();if(t<blocked||pointers.size)return;
  const target=pick(e);if(target!==snowman){taps=0;say.hidden=true}
- if(target){lastTap=-1000;target.click()}
+ if(target instanceof HTMLElement){lastTap=-1000;target.click()}
+ else if(target){target.click();if(t-lastTap<340&&Math.hypot(e.clientX-tapX,e.clientY-tapY)<12)recenter();tapX=e.clientX;tapY=e.clientY;lastTap=t}
  else{if(t-lastTap<340)recenter();lastTap=t}
 });
 stage.addEventListener('keydown',e=>{
