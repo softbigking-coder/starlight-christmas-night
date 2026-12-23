@@ -525,35 +525,53 @@ drink.addEventListener('click',e=>{if(e.target===drink)drink.close()});
 const snowman=$('#snowman'),say=$('#say'),erase=$('#erase');
 let taps=0,burst=false,delaySay,lastBurst=-2000;
 document.addEventListener('click',e=>{if(!snowman.contains(e.target)){taps=0;say.hidden=true}},true);
+let stopStorm;
 function snowStorm(){
- const layer=document.createElement('canvas'),g=layer.getContext('2d');
+ stopStorm?.();
+ const layer=document.createElement('canvas'),g=layer.getContext('2d',{alpha:true});
+ if(!g)return;
+ const w=Math.max(1,innerWidth),h=Math.max(1,innerHeight),scale=Math.min(1,1280/Math.max(w,h));
+ layer.width=Math.ceil(w*scale);layer.height=Math.ceil(h*scale);
+ g.scale(scale,scale);
  layer.setAttribute('aria-hidden','true');
- layer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99999';
+ layer.style.cssText='position:fixed;inset:0;width:100%;height:100%;background:transparent;opacity:.82;pointer-events:none;z-index:99999';
  document.body.appendChild(layer);
- const w=layer.width=innerWidth,h=layer.height=innerHeight;
  const b=snowman.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2;
- const rand=Math.random,flakes=Array.from({length:Math.min(2200,800+Math.floor(w*h/650))},()=>[rand()*1.24-.12,rand()*1.6-.57,rand()**3,rand()*6.28]);
+ const rand=Math.random,flakes=Array.from({length:Math.min(720,200+Math.floor(w*h/2200))},()=>[rand()*1.2-.1,rand()*1.48-.43,rand()**3,rand()*6.28]);
  const start=performance.now();
- function paintSnow(now){
-  const t=(now-start)/1000;
-  if(t>3.6){layer.remove();return}
-  const p=reduced?1:1-Math.pow(1-Math.min(1,t/.62),3),fade=Math.min(1,(3.6-t)/1.55);
-  g.clearRect(0,0,w,h);g.fillStyle='#ecf7ff';g.globalAlpha=.36*p*fade;g.fillRect(0,0,w,h);
-  g.fillStyle='white';
-  for(const [u,v,k,a] of flakes){
-   const drift=reduced?0:Math.max(0,t-.45);
-   const px=x+(u*w-x)*p+Math.sin(a+drift*2)*p*34,py=y+(v*h-y)*p+drift*h*(.14+k*.21);
-   g.globalAlpha=fade*(.47+.34*Math.cos(a+t*2));
-   g.beginPath();g.arc(px,py,(1.6+k*11)*p,0,Math.PI*2);g.fill()
-  }
-  requestAnimationFrame(paintSnow)
+ let frame,timer,last=-100,done=false;
+ function clear(){
+  if(done)return;
+  done=true;cancelAnimationFrame(frame);clearTimeout(timer);
+  document.removeEventListener('visibilitychange',clear);
+  window.removeEventListener('pagehide',clear);
+  layer.remove();layer.width=layer.height=1;stopStorm=null
  }
- requestAnimationFrame(paintSnow)
+ stopStorm=clear;
+ document.addEventListener('visibilitychange',clear);
+ window.addEventListener('pagehide',clear);
+ timer=setTimeout(clear,3400);
+ function paint(now){
+  if(done)return;
+  const t=Math.max(0,(now-start)/1000);
+  if(t>=3.1)return clear();
+  frame=requestAnimationFrame(paint);
+  if(now-last<30)return;
+  last=now;
+  const p=reduced?1:1-(1-Math.min(1,t/.6))**3,fade=Math.min(1,(3.1-t)/1.6),drift=reduced?0:Math.max(0,t-.45);
+  g.clearRect(0,0,w+2,h+2);g.fillStyle='#f6fbff';
+  for(const [u,v,k,a] of flakes){
+   const px=x+(u*w-x)*p+Math.sin(a+drift*2)*p*32,py=y+(v*h-y)*p+drift*h*(.14+k*.21);
+   g.globalAlpha=fade*(.68+.24*Math.cos(a+t*2));
+   g.beginPath();g.arc(px,py,(1.45+k*5.6)*p,0,Math.PI*2);g.fill()
+  }
+ }
+ frame=requestAnimationFrame(paint)
 }
 function snowPuff(){
  snowStorm();
  const A=stage.getBoundingClientRect(),R=snowman.getBoundingClientRect(),x=R.left+R.width/2-A.left,y=R.top+R.height/2-A.top;
- for(let i=0;i<96;i++){
+ for(let i=0;i<36;i++){
   let p=document.createElement('i'),a=i*2.4,r=R.width*(.14+Math.random()*1.25),w=R.width*(.035+Math.random()*.145);
   p.className='flake';p.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+w+'px;background:'+(['#d24349','#2898b2','#ff954a'][i]||'#eff8ff');
   stage.append(p);
